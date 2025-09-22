@@ -67,7 +67,7 @@ static Unit3 rotate_(const Rot3& R, const Unit3& p) {
 TEST(Unit3, rotate) {
   Rot3 R = Rot3::Yaw(0.5);
   Unit3 p(1, 0, 0);
-  Unit3 expected = Unit3(R.column(1));
+  Unit3 expected = Unit3(R.matrix().col(0));
   Unit3 actual = R * p;
   EXPECT(assert_equal(expected, actual, 1e-5));
   Matrix actualH, expectedH;
@@ -499,7 +499,7 @@ TEST(Unit3, CopyAssign) {
 }
 
 /* ************************************************************************* */
-#ifdef GTSAM_ENABLE_BOOST_SERIALIZATION
+#if GTSAM_ENABLE_BOOST_SERIALIZATION
 TEST(actualH, Serialization) {
   Unit3 p(0, 1, 0);
   EXPECT(serializationTestHelpers::equalsObj(p));

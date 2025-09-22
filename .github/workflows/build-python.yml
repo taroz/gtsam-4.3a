@@ -1,5 +1,8 @@
 name: Python CI
 
+# Since this is a required check, specify paths-ignore in the check-paths job
+# instead of under 'pull_request:'. Otherwise, the check is still required but
+# never runs, and a maintainer must bypass the check in order to merge the PR.
 on: [pull_request]
 
 # Every time you make a push to your PR, it cancel immediately the previous checks,
@@ -9,7 +12,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Check paths to changed files to see if any are non-ignored.
+  check-paths:
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.filter.outputs.relevant_changes }}
+    steps:
+      - name: Check modified files
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          predicate-quantifier: "every" # If any changed file matches every filter, proceed with build
+          filters: |
+            relevant_changes:
+              - '!**.md'
+              - '!**.ipynb' 
+              - '!myst.yml'
+
   build:
+    # Only run build if relevant files have been modified in this PR.
+    needs: check-paths
+    if: needs.check-paths.outputs.should_run == 'true'
+
     name: ${{ matrix.name }} ${{ matrix.build_type }} Python ${{ matrix.python_version }}
     runs-on: ${{ matrix.os }}
 
@@ -28,9 +52,9 @@ jobs:
         # See https://help.github.com/en/articles/workflow-syntax-for-github-actions.
         name:
           [
-            ubuntu-20.04-gcc-9,
-            ubuntu-20.04-clang-9,
-            macos-12-xcode-14.2,
+            ubuntu-22.04-gcc-9,
+            ubuntu-22.04-clang-11,
+            macos-13-xcode-14.2,
             macos-14-xcode-15.4,
             windows-2022-msbuild,
           ]
@@ -38,18 +62,18 @@ jobs:
         build_type: [Release]
         python_version: [3]
         include:
-          - name: ubuntu-20.04-gcc-9
-            os: ubuntu-20.04
+          - name: ubuntu-22.04-gcc-9
+            os: ubuntu-22.04
             compiler: gcc
             version: "9"
 
-          - name: ubuntu-20.04-clang-9
-            os: ubuntu-20.04
+          - name: ubuntu-22.04-clang-11
+            os: ubuntu-22.04
             compiler: clang
-            version: "9"
+            version: "11"
 
-          - name: macos-12-xcode-14.2
-            os: macos-12
+          - name: macos-13-xcode-14.2
+            os: macos-13
             compiler: xcode
             version: "14.2"
 

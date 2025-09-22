@@ -20,6 +20,7 @@
 #include <gtsam/discrete/DiscreteBayesNet.h>
 #include <gtsam/discrete/DiscreteDistribution.h>
 #include <gtsam/discrete/DiscreteFactorGraph.h>
+#include <gtsam/discrete/TableDistribution.h>
 #include <gtsam/geometry/Pose2.h>
 #include <gtsam/hybrid/HybridEliminationTree.h>
 #include <gtsam/hybrid/HybridFactor.h>
@@ -211,14 +212,45 @@ TEST(HybridNonlinearFactorGraph, PushBack) {
   // EXPECT_LONGS_EQUAL(3, hnfg.size());
 }
 
+/* ****************************************************************************/
+// Test hybrid nonlinear factor graph errorTree
+TEST(HybridNonlinearFactorGraph, ErrorTree) {
+  Switching s(3);
+
+  const HybridNonlinearFactorGraph &graph = s.nonlinearFactorGraph();
+  const Values &values = s.linearizationPoint;
+
+  auto error_tree = graph.errorTree(s.linearizationPoint);
+
+  auto dkeys = graph.discreteKeys();
+  DiscreteKeys discrete_keys(dkeys.begin(), dkeys.end());
+
+  // Compute the sum of errors for each factor.
+  auto assignments = DiscreteValues::CartesianProduct(discrete_keys);
+  std::vector<double> leaves(assignments.size());
+  for (auto &&factor : graph) {
+    for (size_t i = 0; i < assignments.size(); ++i) {
+      leaves[i] +=
+          factor->error(HybridValues(VectorValues(), assignments[i], values));
+    }
+  }
+  // Swap i=1 and i=2 to give correct ordering.
+  double temp = leaves[1];
+  leaves[1] = leaves[2];
+  leaves[2] = temp;
+  AlgebraicDecisionTree<Key> expected_error(discrete_keys, leaves);
+
+  EXPECT(assert_equal(expected_error, error_tree, 1e-7));
+}
+
 /****************************************************************************
  * Test construction of switching-like hybrid factor graph.
  */
 TEST(HybridNonlinearFactorGraph, Switching) {
   Switching self(3);
 
-  EXPECT_LONGS_EQUAL(7, self.nonlinearFactorGraph.size());
-  EXPECT_LONGS_EQUAL(7, self.linearizedFactorGraph.size());
+  EXPECT_LONGS_EQUAL(7, self.nonlinearFactorGraph().size());
+  EXPECT_LONGS_EQUAL(7, self.linearizedFactorGraph().size());
 }
 
 /****************************************************************************
@@ -229,7 +261,7 @@ TEST(HybridNonlinearFactorGraph, Linearization) {
 
   // Linearize here:
   HybridGaussianFactorGraph actualLinearized =
-      *self.nonlinearFactorGraph.linearize(self.linearizationPoint);
+      *self.nonlinearFactorGraph().linearize(self.linearizationPoint);
 
   EXPECT_LONGS_EQUAL(7, actualLinearized.size());
 }
@@ -245,7 +277,7 @@ TEST(HybridNonlinearFactorGraph, EliminationTree) {
   for (size_t k = 0; k < self.K; k++) ordering.push_back(X(k));
 
   // Create elimination tree.
-  HybridEliminationTree etree(self.linearizedFactorGraph, ordering);
+  HybridEliminationTree etree(self.linearizedFactorGraph(), ordering);
   EXPECT_LONGS_EQUAL(1, etree.roots().size())
 }
 
@@ -255,12 +287,12 @@ TEST(HybridNonlinearFactorGraph, EliminationTree) {
 TEST(GaussianElimination, Eliminate_x0) {
   Switching self(3);
 
-  // Gather factors on x1, has a simple Gaussian and a hybrid factor.
+  // Gather factors on x0, has a simple Gaussian and a hybrid factor.
   HybridGaussianFactorGraph factors;
   // Add gaussian prior
-  factors.push_back(self.linearizedFactorGraph[0]);
+  factors.push_back(self.linearUnaryFactors[0]);
   // Add first hybrid factor
-  factors.push_back(self.linearizedFactorGraph[1]);
+  factors.push_back(self.linearBinaryFactors[0]);
 
   // Eliminate x0
   const Ordering ordering{X(0)};
@@ -282,8 +314,8 @@ TEST(HybridsGaussianElimination, Eliminate_x1) {
 
   // Gather factors on x1, will be two hybrid factors (with x0 and x2, resp.).
   HybridGaussianFactorGraph factors;
-  factors.push_back(self.linearizedFactorGraph[1]);  // involves m0
-  factors.push_back(self.linearizedFactorGraph[2]);  // involves m1
+  factors.push_back(self.linearBinaryFactors[0]);  // involves m0
+  factors.push_back(self.linearBinaryFactors[1]);  // involves m1
 
   // Eliminate x1
   const Ordering ordering{X(1)};
@@ -318,7 +350,7 @@ GaussianFactorGraph::shared_ptr batchGFG(double between,
 TEST(HybridGaussianElimination, EliminateHybrid_2_Variable) {
   Switching self(2, 1.0, 0.1);
 
-  auto factors = self.linearizedFactorGraph;
+  auto factors = self.linearizedFactorGraph();
 
   // Eliminate x0
   const Ordering ordering{X(0), X(1)};
@@ -337,10 +369,9 @@ TEST(HybridGaussianElimination, EliminateHybrid_2_Variable) {
   EXPECT_LONGS_EQUAL(1, hybridGaussianConditional->nrParents());
 
   // This is now a discreteFactor
-  auto discreteFactor = dynamic_pointer_cast<DecisionTreeFactor>(factorOnModes);
+  auto discreteFactor = dynamic_pointer_cast<TableFactor>(factorOnModes);
   CHECK(discreteFactor);
   EXPECT_LONGS_EQUAL(1, discreteFactor->discreteKeys().size());
-  EXPECT(discreteFactor->root_->isLeaf() == false);
 }
 
 /****************************************************************************
@@ -349,15 +380,13 @@ TEST(HybridGaussianElimination, EliminateHybrid_2_Variable) {
 TEST(HybridNonlinearFactorGraph, Partial_Elimination) {
   Switching self(3);
 
-  auto linearizedFactorGraph = self.linearizedFactorGraph;
-
   // Create ordering of only continuous variables.
   Ordering ordering;
   for (size_t k = 0; k < self.K; k++) ordering.push_back(X(k));
 
   // Eliminate partially i.e. only continuous part.
   const auto [hybridBayesNet, remainingFactorGraph] =
-      linearizedFactorGraph.eliminatePartialSequential(ordering);
+      self.linearizedFactorGraph().eliminatePartialSequential(ordering);
 
   CHECK(hybridBayesNet);
   EXPECT_LONGS_EQUAL(3, hybridBayesNet->size());
@@ -378,7 +407,7 @@ TEST(HybridNonlinearFactorGraph, Partial_Elimination) {
 /* ****************************************************************************/
 TEST(HybridNonlinearFactorGraph, Error) {
   Switching self(3);
-  HybridNonlinearFactorGraph fg = self.nonlinearFactorGraph;
+  HybridNonlinearFactorGraph fg = self.nonlinearFactorGraph();
 
   {
     HybridValues values(VectorValues(), DiscreteValues{{M(0), 0}, {M(1), 0}},
@@ -410,13 +439,14 @@ TEST(HybridNonlinearFactorGraph, Error) {
 TEST(HybridNonlinearFactorGraph, PrintErrors) {
   Switching self(3);
 
-  // Get nonlinear factor graph and add linear factors to be holistic
-  HybridNonlinearFactorGraph fg = self.nonlinearFactorGraph;
-  fg.add(self.linearizedFactorGraph);
+  // Get nonlinear factor graph and add linear factors to be holistic.
+  // TODO(Frank): ???
+  HybridNonlinearFactorGraph fg = self.nonlinearFactorGraph();
+  fg.add(self.linearizedFactorGraph());
 
   // Optimize to get HybridValues
   HybridBayesNet::shared_ptr bn =
-      self.linearizedFactorGraph.eliminateSequential();
+      self.linearizedFactorGraph().eliminateSequential();
   HybridValues hv = bn->optimize();
 
   // Print and verify
@@ -433,8 +463,6 @@ TEST(HybridNonlinearFactorGraph, PrintErrors) {
 TEST(HybridNonlinearFactorGraph, Full_Elimination) {
   Switching self(3);
 
-  auto linearizedFactorGraph = self.linearizedFactorGraph;
-
   // We first do a partial elimination
   DiscreteBayesNet discreteBayesNet;
 
@@ -445,15 +473,10 @@ TEST(HybridNonlinearFactorGraph, Full_Elimination) {
 
     // Eliminate partially.
     const auto [hybridBayesNet_partial, remainingFactorGraph_partial] =
-        linearizedFactorGraph.eliminatePartialSequential(ordering);
+        self.linearizedFactorGraph().eliminatePartialSequential(ordering);
 
-    DiscreteFactorGraph discrete_fg;
-    // TODO(Varun) Make this a function of HybridGaussianFactorGraph?
-    for (auto &factor : (*remainingFactorGraph_partial)) {
-      auto df = dynamic_pointer_cast<DiscreteFactor>(factor);
-      assert(df);
-      discrete_fg.push_back(df);
-    }
+    DiscreteFactorGraph discrete_fg =
+        remainingFactorGraph_partial->discreteFactors();
 
     ordering.clear();
     for (size_t k = 0; k < self.K - 1; k++) ordering.push_back(M(k));
@@ -468,7 +491,7 @@ TEST(HybridNonlinearFactorGraph, Full_Elimination) {
 
   // Eliminate partially.
   HybridBayesNet::shared_ptr hybridBayesNet =
-      linearizedFactorGraph.eliminateSequential(ordering);
+      self.linearizedFactorGraph().eliminateSequential(ordering);
 
   CHECK(hybridBayesNet);
   EXPECT_LONGS_EQUAL(5, hybridBayesNet->size());
@@ -490,9 +513,10 @@ TEST(HybridNonlinearFactorGraph, Full_Elimination) {
   // P(m1)
   EXPECT(hybridBayesNet->at(4)->frontals() == KeyVector{M(1)});
   EXPECT_LONGS_EQUAL(0, hybridBayesNet->at(4)->nrParents());
-  EXPECT(
-      dynamic_pointer_cast<DiscreteConditional>(hybridBayesNet->at(4)->inner())
-          ->equals(*discreteBayesNet.at(1)));
+  TableDistribution dtc =
+      *hybridBayesNet->at(4)->asDiscrete<TableDistribution>();
+  EXPECT(DiscreteConditional(dtc.nrFrontals(), dtc.toDecisionTreeFactor())
+             .equals(*discreteBayesNet.at(1)));
 }
 
 /****************************************************************************
@@ -501,7 +525,7 @@ TEST(HybridNonlinearFactorGraph, Full_Elimination) {
 TEST(HybridNonlinearFactorGraph, Printing) {
   Switching self(3);
 
-  auto linearizedFactorGraph = self.linearizedFactorGraph;
+  auto linearizedFactorGraph = self.linearizedFactorGraph();
 
   // Create ordering.
   Ordering ordering;
@@ -511,17 +535,41 @@ TEST(HybridNonlinearFactorGraph, Printing) {
   const auto [hybridBayesNet, remainingFactorGraph] =
       linearizedFactorGraph.eliminatePartialSequential(ordering);
 
+  // Set precision so we are consistent on all platforms
+  std::cout << std::setprecision(6);
+
 #ifdef GTSAM_DT_MERGING
   string expected_hybridFactorGraph = R"(
 size: 7
-factor 0: 
+Factor 0
+GaussianFactor:
+
   A[x0] = [
 	10
 ]
   b = [ -10 ]
   No noise model
-factor 1: 
-HybridGaussianFactor
+
+Factor 1
+GaussianFactor:
+
+  A[x1] = [
+	10
+]
+  b = [ -10 ]
+  No noise model
+
+Factor 2
+GaussianFactor:
+
+  A[x2] = [
+	10
+]
+  b = [ -10 ]
+  No noise model
+
+Factor 3
+HybridGaussianFactor:
 Hybrid [x0 x1; m0]{
  Choice(m0) 
  0 Leaf :
@@ -533,6 +581,7 @@ Hybrid [x0 x1; m0]{
 ]
   b = [ -1 ]
   No noise model
+scalar: 0.918939
 
  1 Leaf :
   A[x0] = [
@@ -543,10 +592,12 @@ Hybrid [x0 x1; m0]{
 ]
   b = [ -0 ]
   No noise model
+scalar: 0.918939
 
 }
-factor 2: 
-HybridGaussianFactor
+
+Factor 4
+HybridGaussianFactor:
 Hybrid [x1 x2; m1]{
  Choice(m1) 
  0 Leaf :
@@ -558,6 +609,7 @@ Hybrid [x1 x2; m1]{
 ]
   b = [ -1 ]
   No noise model
+scalar: 0.918939
 
  1 Leaf :
   A[x1] = [
@@ -568,24 +620,19 @@ Hybrid [x1 x2; m1]{
 ]
   b = [ -0 ]
   No noise model
+scalar: 0.918939
 
 }
-factor 3: 
-  A[x1] = [
-	10
-]
-  b = [ -10 ]
-  No noise model
-factor 4: 
-  A[x2] = [
-	10
-]
-  b = [ -10 ]
-  No noise model
-factor 5:  P( m0 ):
+
+Factor 5
+DiscreteFactor:
+ P( m0 ):
  Leaf  0.5
 
-factor 6:  P( m1 | m0 ):
+
+Factor 6
+DiscreteFactor:
+ P( m1 | m0 ):
  Choice(m1) 
  0 Choice(m0) 
  0 0 Leaf 0.33333333
@@ -593,21 +640,44 @@ factor 6:  P( m1 | m0 ):
  1 Choice(m0) 
  1 0 Leaf 0.66666667
  1 1 Leaf  0.4
+
 
 )";
 #else
   string expected_hybridFactorGraph = R"(
 size: 7
-factor 0: 
+Factor 0
+GaussianFactor:
+
   A[x0] = [
 	10
 ]
   b = [ -10 ]
   No noise model
-factor 1: 
+
+Factor 1
+GaussianFactor:
+
+  A[x1] = [
+	10
+]
+  b = [ -10 ]
+  No noise model
+
+Factor 2
+GaussianFactor:
+
+  A[x2] = [
+	10
+]
+  b = [ -10 ]
+  No noise model
+
+Factor 3
+HybridGaussianFactor:
 Hybrid [x0 x1; m0]{
  Choice(m0) 
- 0 Leaf:
+ 0 Leaf :
   A[x0] = [
 	-1
 ]
@@ -616,8 +686,9 @@ Hybrid [x0 x1; m0]{
 ]
   b = [ -1 ]
   No noise model
+scalar: 0.918939
 
- 1 Leaf:
+ 1 Leaf :
   A[x0] = [
 	-1
 ]
@@ -626,12 +697,15 @@ Hybrid [x0 x1; m0]{
 ]
   b = [ -0 ]
   No noise model
+scalar: 0.918939
 
 }
-factor 2: 
+
+Factor 4
+HybridGaussianFactor:
 Hybrid [x1 x2; m1]{
  Choice(m1) 
- 0 Leaf:
+ 0 Leaf :
   A[x1] = [
 	-1
 ]
@@ -640,8 +714,9 @@ Hybrid [x1 x2; m1]{
 ]
   b = [ -1 ]
   No noise model
+scalar: 0.918939
 
- 1 Leaf:
+ 1 Leaf :
   A[x1] = [
 	-1
 ]
@@ -650,26 +725,21 @@ Hybrid [x1 x2; m1]{
 ]
   b = [ -0 ]
   No noise model
+scalar: 0.918939
 
 }
-factor 3: 
-  A[x1] = [
-	10
-]
-  b = [ -10 ]
-  No noise model
-factor 4: 
-  A[x2] = [
-	10
-]
-  b = [ -10 ]
-  No noise model
-factor 5:  P( m0 ):
- Choice(m0) 
- 0 Leaf 0.5
- 1 Leaf 0.5
 
-factor 6:  P( m1 | m0 ):
+Factor 5
+DiscreteFactor:
+ P( m0 ):
+ Choice(m0) 
+ 0 Leaf  0.5
+ 1 Leaf  0.5
+
+
+Factor 6
+DiscreteFactor:
+ P( m1 | m0 ):
  Choice(m1) 
  0 Choice(m0) 
  0 0 Leaf 0.33333333
@@ -677,6 +747,7 @@ factor 6:  P( m1 | m0 ):
  1 Choice(m0) 
  1 0 Leaf 0.66666667
  1 1 Leaf  0.4
+
 
 )";
 #endif
@@ -686,7 +757,7 @@ factor 6:  P( m1 | m0 ):
   // Expected output for hybridBayesNet.
   string expected_hybridBayesNet = R"(
 size: 3
-conditional 0: Hybrid  P( x0 | x1 m0)
+conditional 0:  P( x0 | x1 m0)
  Discrete Keys = (m0, 2), 
  logNormalizationConstant: 1.38862
 
@@ -705,7 +776,7 @@ conditional 0: Hybrid  P( x0 | x1 m0)
   logNormalizationConstant: 1.38862
   No noise model
 
-conditional 1: Hybrid  P( x1 | x2 m0 m1)
+conditional 1:  P( x1 | x2 m0 m1)
  Discrete Keys = (m0, 2), (m1, 2), 
  logNormalizationConstant: 1.3935
 
@@ -740,7 +811,7 @@ conditional 1: Hybrid  P( x1 | x2 m0 m1)
   logNormalizationConstant: 1.3935
   No noise model
 
-conditional 2: Hybrid  P( x2 | m0 m1)
+conditional 2:  P( x2 | m0 m1)
  Discrete Keys = (m0, 2), (m1, 2), 
  logNormalizationConstant: 1.38857
 
@@ -921,8 +992,6 @@ TEST(HybridNonlinearFactorGraph, DifferentMeans) {
     VectorValues cont0 = bn->optimize(dv0);
     double error0 = bn->error(HybridValues(cont0, dv0));
 
-    // TODO(Varun) Perform importance sampling to estimate error?
-
     // regression
     EXPECT_DOUBLES_EQUAL(0.69314718056, error0, 1e-9);
 
@@ -994,18 +1063,11 @@ TEST(HybridNonlinearFactorGraph, DifferentCovariances) {
   cv.insert(X(0), Vector1(0.0));
   cv.insert(X(1), Vector1(0.0));
 
-  // Check that the error values at the MLE point μ.
-  AlgebraicDecisionTree<Key> errorTree = hbn->errorTree(cv);
-
   DiscreteValues dv0{{M(1), 0}};
   DiscreteValues dv1{{M(1), 1}};
 
-  // regression
-  EXPECT_DOUBLES_EQUAL(9.90348755254, errorTree(dv0), 1e-9);
-  EXPECT_DOUBLES_EQUAL(0.69314718056, errorTree(dv1), 1e-9);
-
-  DiscreteConditional expected_m1(m1, "0.5/0.5");
-  DiscreteConditional actual_m1 = *(hbn->at(2)->asDiscrete());
+  TableDistribution expected_m1(m1, "0.5 0.5");
+  TableDistribution actual_m1 = *(hbn->at(2)->asDiscrete<TableDistribution>());
 
   EXPECT(assert_equal(expected_m1, actual_m1));
 }

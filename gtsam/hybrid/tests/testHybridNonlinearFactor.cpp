@@ -81,8 +81,14 @@ TEST(HybridNonlinearFactor, Printing) {
       R"(Hybrid [x1 x2; 1]
 HybridNonlinearFactor
  Choice(1) 
- 0 Leaf Nonlinear factor on 2 keys
- 1 Leaf Nonlinear factor on 2 keys
+ 0 Leaf BetweenFactor(x1,x2)
+  measured:  0
+  noise model: diagonal sigmas [1];
+
+ 1 Leaf BetweenFactor(x1,x2)
+  measured:  1
+  noise model: diagonal sigmas [1];
+
 )";
   EXPECT(assert_print_equal(expected, hybridFactor));
 }
@@ -129,6 +135,18 @@ TEST(HybridNonlinearFactor, Error) {
 TEST(HybridNonlinearFactor, Dim) {
   auto hybridFactor = getHybridNonlinearFactor();
   EXPECT_LONGS_EQUAL(1, hybridFactor.dim());
+}
+
+/* ************************************************************************* */
+// Test restrict method
+TEST(HybridNonlinearFactor, Restrict) {
+  using namespace test_constructor;
+  HybridNonlinearFactor factor(m1, {f0, f1});
+  DiscreteValues assignment = {{m1.first, 0}};
+  auto restricted = factor.restrict(assignment);
+  auto betweenFactor = dynamic_pointer_cast<BetweenFactor<double>>(restricted);
+  CHECK(betweenFactor);
+  EXPECT(assert_equal(*f0, *betweenFactor));
 }
 
 /* ************************************************************************* */

@@ -1,13 +1,4 @@
-cmake_minimum_required(VERSION 3.5)
-if (POLICY CMP0082)
-    cmake_policy(SET CMP0082 NEW) # install from sub-directories immediately
-endif()
-if (POLICY CMP0102)
-cmake_policy(SET CMP0102 NEW) # set policy on advanced variables and cmake cache
-endif()
-if (POLICY CMP0156)
-cmake_policy(SET CMP0156 NEW) # new linker strategies
-endif()
+cmake_minimum_required(VERSION 3.9...3.29)
 if (POLICY CMP0167)
 cmake_policy(SET CMP0167 OLD) # Don't complain about boost
 endif()
@@ -19,10 +10,23 @@ set (GTSAM_VERSION_PATCH 0)
 set (GTSAM_PRERELEASE_VERSION "a0")
 math (EXPR GTSAM_VERSION_NUMERIC "10000 * ${GTSAM_VERSION_MAJOR} + 100 * ${GTSAM_VERSION_MINOR} + ${GTSAM_VERSION_PATCH}")
 
-if ("${GTSAM_PRERELEASE_VERSION}" STREQUAL "")
+# Set the version string for the library. 
+#
+# If the environment variable DEVELOP is set, then the version string will be
+# "MAJOR.MINORprerelease.devTIMESTAMP". TIMESTAMP is another environment variable that should be set to the current
+# datetime. See build-cibw.yaml for example usage.
+#
+# If the prerelease version is empty, then the version string will be "MAJOR.MINOR.PATCH". Otherwise, the version
+# string will be "MAJOR.MINORprerelease".
+if (DEFINED ENV{DEVELOP})
+    set (GTSAM_VERSION_STRING "${GTSAM_VERSION_MAJOR}.${GTSAM_VERSION_MINOR}${GTSAM_PRERELEASE_VERSION}.dev$ENV{TIMESTAMP}")
+    set (SETUP_NAME "gtsam-develop")
+elseif ("${GTSAM_PRERELEASE_VERSION}" STREQUAL "")
     set (GTSAM_VERSION_STRING "${GTSAM_VERSION_MAJOR}.${GTSAM_VERSION_MINOR}.${GTSAM_VERSION_PATCH}")
+    set (SETUP_NAME "gtsam")
 else()
     set (GTSAM_VERSION_STRING "${GTSAM_VERSION_MAJOR}.${GTSAM_VERSION_MINOR}${GTSAM_PRERELEASE_VERSION}")
+    set (SETUP_NAME "gtsam")
 endif()
 
 project(GTSAM
@@ -41,9 +45,9 @@ if(MSVC)
   set(CMAKE_EXE_LINKER_FLAGS ${MSVC_LINKER_FLAGS})
   set(CMAKE_MODULE_LINKER_FLAGS ${MSVC_LINKER_FLAGS})
   set(CMAKE_SHARED_LINKER_FLAGS ${MSVC_LINKER_FLAGS})
-  set(CMAKE_STATIC_LINKER_FLAGS ${MSVC_LINKER_FLAGS})
 endif()
 
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_MODULE_PATH "${CMAKE_MODULE_PATH}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(GtsamMakeConfigFile)
 include(GNUInstallDirs)
@@ -65,14 +69,7 @@ include(GtsamPrinting)
 ############### Decide on BOOST ######################################
 # Enable or disable serialization with GTSAM_ENABLE_BOOST_SERIALIZATION
 option(GTSAM_ENABLE_BOOST_SERIALIZATION "Enable Boost serialization" ON)
-if(GTSAM_ENABLE_BOOST_SERIALIZATION)
-  add_definitions(-DGTSAM_ENABLE_BOOST_SERIALIZATION)
-endif()
-
 option(GTSAM_USE_BOOST_FEATURES "Enable Features that use Boost" ON)
-if(GTSAM_USE_BOOST_FEATURES)
-  add_definitions(-DGTSAM_USE_BOOST_FEATURES)
-endif()
 
 if(GTSAM_ENABLE_BOOST_SERIALIZATION OR GTSAM_USE_BOOST_FEATURES)
 include(cmake/HandleBoost.cmake)
