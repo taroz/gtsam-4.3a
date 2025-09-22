@@ -201,10 +201,6 @@ class Rot2 {
 
 namespace so3 {
   class ExpmapFunctor {
-    const double theta2;
-    const double theta;
-    const Matrix3 W;
-    const Matrix3 WW;
     const bool nearZero;
     double A;  // A = sin(theta) / theta
     double B;  // B = (1 - cos(theta))
@@ -215,9 +211,6 @@ namespace so3 {
   };
 
   virtual class DexpFunctor : gtsam::so3::ExpmapFunctor {
-    const gtsam::Vector3 omega;
-    const double C;  // (1 - A) / theta^2
-    const double D;  // (1 - A/2B) / theta2
     DexpFunctor(const gtsam::Vector3& omega);
     DexpFunctor(const gtsam::Vector3& omega, double nearZeroThresholdSq, double nearPiThresholdSq);
     gtsam::Matrix3 rightJacobian() const;
@@ -267,8 +260,8 @@ class SO3 {
   gtsam::Vector3 localCoordinates(const gtsam::SO3& R) const;
 
   // Other methods
-  gtsam::Vector3 vec() const;
-  gtsam::Matrix3 matrix() const;
+  gtsam::Vector vec() const;
+  gtsam::Matrix matrix() const;
 };
 
 #include <gtsam/geometry/SO4.h>

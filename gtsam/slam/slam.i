@@ -168,8 +168,8 @@ virtual class SmartFactorBase : gtsam::NonlinearFactor {
   void add(const gtsam::Point2& measured, size_t key);
   void add(const gtsam::Point2Vector& measurements, const gtsam::KeyVector& cameraKeys);
   size_t dim() const;
-  const std::vector<gtsam::Point2>& measured() const;
-  std::vector<CAMERA> cameras(const gtsam::Values& values) const;
+  const gtsam::Point2Vector& measured() const;
+  gtsam::CameraSet<CAMERA> cameras(const gtsam::Values& values) const;
 
   void print(const std::string& s = "", const gtsam::KeyFormatter& keyFormatter =
     gtsam::DefaultKeyFormatter) const;
@@ -217,27 +217,27 @@ virtual class SmartProjectionFactor : gtsam::SmartFactorBase<CAMERA> {
   gtsam::TriangulationResult triangulateSafe(const gtsam::CameraSet<CAMERA>& cameras) const;
   bool triangulateForLinearize(const gtsam::CameraSet<CAMERA>& cameras) const;
 
-  gtsam::HessianFactor createHessianFactor(
+  std::shared_ptr<gtsam::HessianFactor> createHessianFactor(
       const gtsam::CameraSet<CAMERA>& cameras, const double lambda = 0.0,
       bool diagonalDamping = false) const;
-  gtsam::JacobianFactor createJacobianQFactor(
+  std::shared_ptr<gtsam::JacobianFactor> createJacobianQFactor(
       const gtsam::CameraSet<CAMERA>& cameras, double lambda) const;
-  gtsam::JacobianFactor createJacobianQFactor(
+  std::shared_ptr<gtsam::JacobianFactor> createJacobianQFactor(
       const gtsam::Values& values, double lambda) const;
-  gtsam::JacobianFactor createJacobianSVDFactor(
+  std::shared_ptr<gtsam::JacobianFactor> createJacobianSVDFactor(
       const gtsam::CameraSet<CAMERA>& cameras, double lambda) const;
-  gtsam::HessianFactor linearizeToHessian(
+  std::shared_ptr<gtsam::HessianFactor> linearizeToHessian(
       const gtsam::Values& values, double lambda = 0.0) const;
-  gtsam::JacobianFactor linearizeToJacobian(
+  std::shared_ptr<gtsam::JacobianFactor> linearizeToJacobian(
       const gtsam::Values& values, double lambda = 0.0) const;
 
-  gtsam::GaussianFactor linearizeDamped(const gtsam::CameraSet<CAMERA>& cameras,
+  std::shared_ptr<gtsam::GaussianFactor> linearizeDamped(const gtsam::CameraSet<CAMERA>& cameras,
       const double lambda = 0.0) const;
 
-  gtsam::GaussianFactor linearizeDamped(const gtsam::Values& values,
+  std::shared_ptr<gtsam::GaussianFactor> linearizeDamped(const gtsam::Values& values,
       const double lambda = 0.0) const;
 
-  gtsam::GaussianFactor linearize(
+  std::shared_ptr<gtsam::GaussianFactor> linearize(
       const gtsam::Values& values) const;
 
   bool triangulateAndComputeE(gtsam::Matrix& E, const gtsam::CameraSet<CAMERA>& cameras) const;
@@ -289,30 +289,30 @@ virtual class SmartProjectionPoseFactor : gtsam::NonlinearFactor {
   gtsam::TriangulationResult point(const gtsam::Values& values) const;
 };
 
-#include <gtsam/slam/SmartProjectionRigFactor.h>
-// Only for PinholePose cameras -> PinholeCamera is not supported
-template <CAMERA = {gtsam::PinholePoseCal3_S2, gtsam::PinholePoseCal3DS2,
-  gtsam::PinholePoseCal3Bundler,
-  gtsam::PinholePoseCal3Fisheye,
-  gtsam::PinholePoseCal3Unified}>
-virtual class SmartProjectionRigFactor : gtsam::SmartProjectionFactor<CAMERA> {
-  SmartProjectionRigFactor();
-
-  SmartProjectionRigFactor(
-      const gtsam::noiseModel::Base* sharedNoiseModel,
-      const gtsam::CameraSet<CAMERA>* cameraRig,
-      const gtsam::SmartProjectionParams& params = gtsam::SmartProjectionParams());
-
-  void add(const gtsam::Point2& measured, const gtsam::Key& poseKey,
-           const size_t& cameraId = 0);
-
-  void add(const gtsam::Point2Vector& measurements, const gtsam::KeyVector& poseKeys,
-           const gtsam::FastVector<size_t>& cameraIds = gtsam::FastVector<size_t>());
-
-  const gtsam::KeyVector& nonUniqueKeys() const;
-  const gtsam::CameraSet<CAMERA>& cameraRig() const;
-  const gtsam::FastVector<size_t>& cameraIds() const;
-};
+//#include <gtsam/slam/SmartProjectionRigFactor.h>
+//// Only for PinholePose cameras -> PinholeCamera is not supported
+//template <CAMERA = {gtsam::PinholePoseCal3_S2, gtsam::PinholePoseCal3DS2,
+//  gtsam::PinholePoseCal3Bundler,
+//  gtsam::PinholePoseCal3Fisheye,
+//  gtsam::PinholePoseCal3Unified}>
+//virtual class SmartProjectionRigFactor : gtsam::SmartProjectionFactor<CAMERA> {
+//  SmartProjectionRigFactor();
+//
+//  SmartProjectionRigFactor(
+//      const gtsam::noiseModel::Base* sharedNoiseModel,
+//      const gtsam::CameraSet<CAMERA>* cameraRig,
+//      const gtsam::SmartProjectionParams& params = gtsam::SmartProjectionParams());
+//
+//  void add(const gtsam::Point2& measured, const gtsam::Key& poseKey,
+//           const size_t& cameraId = 0);
+//
+//  void add(const gtsam::Point2Vector& measurements, const gtsam::KeyVector& poseKeys,
+//           const gtsam::FastVector<size_t>& cameraIds = gtsam::FastVector<size_t>());
+//
+//  const gtsam::KeyVector& nonUniqueKeys() const;
+//  const gtsam::CameraSet<CAMERA>& cameraRig() const;
+//  const gtsam::FastVector<size_t>& cameraIds() const;
+//};
 
 #include <gtsam/slam/StereoFactor.h>
 template <POSE, LANDMARK>
@@ -578,9 +578,9 @@ virtual class KarcherMeanFactor : gtsam::NonlinearFactor {
   KarcherMeanFactor(const gtsam::KeyVector& keys, int d, double beta);
 };
 
-template <T = {gtsam::Point2, gtsam::Rot2, gtsam::Pose2, gtsam::Point3,
-  gtsam::SO3, gtsam::SO4, gtsam::Rot3, gtsam::Pose3}>
-T FindKarcherMean(const std::vector<T>& elements);
+//template <T = {gtsam::Point2, gtsam::Rot2, gtsam::Pose2, gtsam::Point3,
+//  gtsam::SO3, gtsam::SO4, gtsam::Rot3, gtsam::Pose3}>
+//T FindKarcherMean(const std::vector<T>& elements);
 
 #include <gtsam/slam/FrobeniusFactor.h>
 gtsam::noiseModel::Isotropic* ConvertNoiseModel(gtsam::noiseModel::Base* model,
