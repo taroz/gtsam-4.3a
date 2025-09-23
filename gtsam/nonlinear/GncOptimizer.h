@@ -196,19 +196,19 @@ class GncOptimizer {
     int nrUnknownInOrOut = nfg_.size() - ( params_.knownInliers.size() + params_.knownOutliers.size() );
     // ^^ number of measurements that are not known to be inliers or outliers (GNC will need to figure them out)
     if (mu <= 0 || nrUnknownInOrOut == 0) { // no need to even call GNC in this case
-      if (mu <= 0 && params_.verbosity >= GncParameters::Verbosity::SUMMARY) {
+      if (mu <= 0 && params_.verbosity >= GncVerbosity::SUMMARY) {
         std::cout << "GNC Optimizer stopped because maximum residual at "
                   "initialization is small."
                   << std::endl;
       }
-      if (nrUnknownInOrOut==0 && params_.verbosity >= GncParameters::Verbosity::SUMMARY) {
+      if (nrUnknownInOrOut==0 && params_.verbosity >= GncVerbosity::SUMMARY) {
         std::cout << "GNC Optimizer stopped because all measurements are already known to be inliers or outliers"
                   << std::endl;
       }
-      if (params_.verbosity >= GncParameters::Verbosity::MU) {
+      if (params_.verbosity >= GncVerbosity::MU) {
         std::cout << "mu: " << mu << std::endl;
       }
-      if (params_.verbosity >= GncParameters::Verbosity::VALUES) {
+      if (params_.verbosity >= GncVerbosity::VALUES) {
         result.print("result\n");
       }
       return result;
@@ -218,14 +218,14 @@ class GncOptimizer {
     for (iter = 0; iter < params_.maxIterations; iter++) {
 
       // display info
-      if (params_.verbosity >= GncParameters::Verbosity::MU) {
+      if (params_.verbosity >= GncVerbosity::MU) {
         std::cout << "iter: " << iter << std::endl;
         std::cout << "mu: " << mu << std::endl;
       }
-      if (params_.verbosity >= GncParameters::Verbosity::WEIGHTS) {
+      if (params_.verbosity >= GncVerbosity::WEIGHTS) {
         std::cout << "weights: " << weights_ << std::endl;
       }
-      if (params_.verbosity >= GncParameters::Verbosity::VALUES) {
+      if (params_.verbosity >= GncVerbosity::VALUES) {
         result.print("result\n");
       }
       // weights update
@@ -250,19 +250,19 @@ class GncOptimizer {
       prev_cost = cost;
 
       // display info
-      if (params_.verbosity >= GncParameters::Verbosity::VALUES) {
+      if (params_.verbosity >= GncVerbosity::VALUES) {
         std::cout << "previous cost: " << prev_cost << std::endl;
         std::cout << "current cost: " << cost << std::endl;
       }
     }
     // display info
-    if (params_.verbosity >= GncParameters::Verbosity::SUMMARY) {
+    if (params_.verbosity >= GncVerbosity::SUMMARY) {
       std::cout << "final iterations: " << iter << std::endl;
       std::cout << "final mu: " << mu << std::endl;
       std::cout << "previous cost: " << prev_cost << std::endl;
       std::cout << "current cost: " << cost << std::endl;
     }
-    if (params_.verbosity >= GncParameters::Verbosity::WEIGHTS) {
+    if (params_.verbosity >= GncVerbosity::WEIGHTS) {
       std::cout << "final weights: " << weights_ << std::endl;
     }
     return result;
@@ -342,7 +342,7 @@ class GncOptimizer {
         throw std::runtime_error(
             "GncOptimizer::checkMuConvergence: called with unknown loss type.");
     }
-    if (muConverged && params_.verbosity >= GncParameters::Verbosity::SUMMARY)
+    if (muConverged && params_.verbosity >= GncVerbosity::SUMMARY)
       std::cout << "muConverged = true " << std::endl;
     return muConverged;
   }
@@ -351,7 +351,7 @@ class GncOptimizer {
   bool checkCostConvergence(const double cost, const double prev_cost) const {
     bool costConverged = std::fabs(cost - prev_cost) / std::max(prev_cost, 1e-7)
         < params_.relativeCostTol;
-    if (costConverged && params_.verbosity >= GncParameters::Verbosity::SUMMARY){
+    if (costConverged && params_.verbosity >= GncVerbosity::SUMMARY){
       std::cout << "checkCostConvergence = true (prev. cost = " << prev_cost
                 << ", curr. cost = " << cost << ")" << std::endl;
     }
@@ -380,7 +380,7 @@ class GncOptimizer {
             "GncOptimizer::checkWeightsConvergence: called with unknown loss type.");
     }
     if (weightsConverged
-        && params_.verbosity >= GncParameters::Verbosity::SUMMARY)
+        && params_.verbosity >= GncVerbosity::SUMMARY)
       std::cout << "weightsConverged = true " << std::endl;
     return weightsConverged;
   }

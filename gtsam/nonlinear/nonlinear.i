@@ -307,6 +307,31 @@ enum GncLossType {
   TLS /*Truncated least squares*/
 };
 
+enum GncVerbosity {
+  SILENT,
+  SUMMARY,
+  MU,
+  WEIGHTS,
+  VALUES
+};
+
+// IndexVector: FastVector<uint64_t>
+class IndexVector {
+  IndexVector();
+  IndexVector(const gtsam::IndexVector& other);
+  
+  // common STL methods
+  size_t size() const;
+  bool empty() const;
+  void clear();
+  
+  // structure specific methods
+  size_t at(size_t i) const;
+  size_t front() const;
+  size_t back() const;
+  void push_back(size_t index) const;
+};
+
 template<PARAMS>
 virtual class GncParams {
   GncParams(const PARAMS& baseOptimizerParams);
@@ -317,27 +342,19 @@ virtual class GncParams {
   double muStep;
   double relativeCostTol;
   double weightsTol;
-  gtsam::This::Verbosity verbosity;
-  gtsam::This::IndexVector knownInliers;
-  gtsam::This::IndexVector knownOutliers;
+  gtsam::GncVerbosity verbosity;
+  gtsam::IndexVector knownInliers;
+  gtsam::IndexVector knownOutliers;
 
   void setLossType(const gtsam::GncLossType type);
   void setMaxIterations(const size_t maxIter);
   void setMuStep(const double step);
-  void setRelativeCostTol(double value);
-  void setWeightsTol(double value);
-  void setVerbosityGNC(const gtsam::This::Verbosity value);
-  void setKnownInliers(const gtsam::This::IndexVector& knownIn);
-  void setKnownOutliers(const gtsam::This::IndexVector& knownOut);
+  void setRelativeCostTol(const double value);
+  void setWeightsTol(const double value);
+  void setVerbosityGNC(const gtsam::GncVerbosity value);
+  void setKnownInliers(const gtsam::IndexVector& knownIn);
+  void setKnownOutliers(const gtsam::IndexVector& knownOut);
   void print(const string& str = "GncParams: ") const;
-  
-  enum Verbosity {
-    SILENT,
-    SUMMARY,
-    MU,
-    WEIGHTS,
-    VALUES
-  };
 };
 
 typedef gtsam::GncParams<gtsam::GaussNewtonParams> GncGaussNewtonParams;
@@ -388,8 +405,8 @@ virtual class GncOptimizer {
   gtsam::Values optimize();
 };
 
-typedef gtsam::GncOptimizer<gtsam::GncParams<gtsam::GaussNewtonParams>> GncGaussNewtonOptimizer;
-typedef gtsam::GncOptimizer<gtsam::GncParams<gtsam::LevenbergMarquardtParams>> GncLMOptimizer;
+typedef gtsam::GncOptimizer<GncGaussNewtonParams> GncGaussNewtonOptimizer;
+typedef gtsam::GncOptimizer<GncLMParams> GncLMOptimizer;
 
 #include <gtsam/nonlinear/LevenbergMarquardtOptimizer.h>
 virtual class LevenbergMarquardtOptimizer : gtsam::NonlinearOptimizer {

@@ -38,20 +38,23 @@ enum GncLossType {
   TLS /*Truncated least squares*/
 };
 
+/// Verbosity levels for GNC.
+enum GncVerbosity {
+  SILENT = 0,
+  SUMMARY,
+  MU,
+  WEIGHTS,
+  VALUES
+};
+
+/// Use IndexVector for inliers and outliers since it is fast
+using IndexVector = FastVector<uint64_t>;
+
 template<class BaseOptimizerParameters>
 class GncParams {
  public:
   /// For each parameter, specify the corresponding optimizer: e.g., GaussNewtonParams -> GaussNewtonOptimizer.
   typedef typename BaseOptimizerParameters::OptimizerType OptimizerType;
-
-  /// Verbosity levels
-  enum Verbosity {
-    SILENT = 0,
-    SUMMARY,
-    MU,
-    WEIGHTS,
-    VALUES
-  };
 
   /// Constructor.
   GncParams(const BaseOptimizerParameters& baseOptimizerParams)
@@ -71,10 +74,8 @@ class GncParams {
   double muStep = 1.4;  ///< Multiplicative factor to reduce/increase the mu in gnc
   double relativeCostTol = 1e-5;  ///< If relative cost change is below this threshold, stop iterating
   double weightsTol = 1e-4;  ///< If the weights are within weightsTol from being binary, stop iterating (only for TLS)
-  Verbosity verbosity = SILENT;  ///< Verbosity level
+  GncVerbosity verbosity = SILENT;  ///< Verbosity level
 
-  /// Use IndexVector for inliers and outliers since it is fast
-  using IndexVector = FastVector<uint64_t>;
   ///< Slots in the factor graph corresponding to measurements that we know are inliers
   IndexVector knownInliers;
   ///< Slots in the factor graph corresponding to measurements that we know are outliers
@@ -99,17 +100,17 @@ class GncParams {
   }
 
   /// Set the maximum relative difference in mu values to stop iterating.
-  void setRelativeCostTol(double value) {
+  void setRelativeCostTol(const double value) {
     relativeCostTol = value;
   }
 
   /// Set the maximum difference between the weights and their rounding in {0,1} to stop iterating.
-  void setWeightsTol(double value) {
+  void setWeightsTol(const double value) {
     weightsTol = value;
   }
 
   /// Set the verbosity level.
-  void setVerbosityGNC(const Verbosity value) {
+  void setVerbosityGNC(const GncVerbosity value) {
     verbosity = value;
   }
 

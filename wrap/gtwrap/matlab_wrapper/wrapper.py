@@ -70,6 +70,10 @@ class MatlabWrapper(CheckMixin, FormatMixin):
             'Matrix': 'double',
             'bool': 'bool'
         }
+        self.special_data_type = {
+            'GncLMParams',
+            'GncGaussNewtonParams'
+        }
         # The amount of times the wrapper has created a call to geometry_wrapper
         self.wrapper_id = 0
         # Map each wrapper id to its collector function namespace, class, type, and string format
@@ -248,6 +252,9 @@ class MatlabWrapper(CheckMixin, FormatMixin):
                     separator='.',
                     is_constructor=not wrap_datatypes)
 
+            if check_type in self.special_data_type:
+                check_type = 'gtsam.' + check_type
+
             var_arg_wrap += " && isa(varargin{{{num}}},'{data_type}')".format(
                 num=i, data_type=check_type)
             if name == 'Vector':
@@ -344,6 +351,9 @@ class MatlabWrapper(CheckMixin, FormatMixin):
     def _unwrap_argument(self, arg, arg_id=0, instantiated_class=None):
         ctype_camel = self._format_type_name(arg.ctype.typename, separator='')
         ctype_sep = self._format_type_name(arg.ctype.typename)
+
+        if ctype_camel in self.special_data_type:
+                ctype_camel = 'gtsam' + ctype_camel
 
         if instantiated_class and \
             self.is_enum(arg.ctype, instantiated_class):
